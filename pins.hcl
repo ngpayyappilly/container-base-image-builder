@@ -7,6 +7,7 @@ variable "VERSIONS" {
     java = ["17", "21", "25"]
     python = ["3.12", "3.13", "3.14"]
     node = ["22", "24", "26"]
+    tomcat = ["9.0"]
   }
 }
 
@@ -39,5 +40,6 @@ variable "PINS" {
     "node/22/runtime" = "gcr.io/distroless/nodejs22-debian13:nonroot@sha256:c73ddeb03e1dc2d579aa111c83d6699c6b8b487e35c0c631d4a3a20229fc25ee"
     "node/24/runtime" = "gcr.io/distroless/nodejs24-debian13:nonroot@sha256:675c532423b908f9e56f9d60a4e62309b63cd2a3175acb90a46b96f7ee68e121"
     "node/26/runtime" = "gcr.io/distroless/nodejs26-debian13:nonroot@sha256:a84242e747fbb5aaaa0180c273b6f7130ca34b3300082192ef58eea96089eb3c"
+    "tomcat/9.0/source" = "tomcat:9.0-jre21-temurin-noble@sha256:b91b8fe484e00621a219899b835228a32affa0c9f824835a5e45a7e5a4690f45"
   }
 }

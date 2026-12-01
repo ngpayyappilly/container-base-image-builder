@@ -122,9 +122,12 @@ jobs:
       - name: Test the exact pushed candidates (hardening asserts, examples, CVE gate)
         env:
           LANG_SEL: ${{ matrix.lang }}
+          GH_OWNER: ${{ github.repository_owner }}
         run: |
           export GIT_SHA="${GITHUB_SHA::12}"
           scripts/pull-candidates.sh meta.json
+          # tomcat's example is built with java-build, which this job did not build
+          REGISTRY="ghcr.io/${GH_OWNER,,}" scripts/pull-build-deps.sh "$LANG_SEL"
           export REGISTRY=local
           scripts/verify.sh "$LANG_SEL"
           scripts/smoke-test.sh "$LANG_SEL"

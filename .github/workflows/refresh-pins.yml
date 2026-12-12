@@ -2,7 +2,10 @@ name: refresh-pins
 
 # Digest-pinning is only safe if the pins move. Every week, re-resolve each tag in
 # pins.tsv (e.g. golang:1.26-trixie -> today's digest = newest 1.26.x patch) and open a
-# PR. CI on that PR builds, verifies, smoke-tests and scans before anyone merges.
+# PR. CI on that PR builds, verifies, smoke-tests and scans, and when that pipeline run is
+# green the PR merges itself and the publish is started (scripts/auto-merge-pins.sh). Debian
+# security fixes reach consumers within a day instead of waiting for someone to click merge.
+# Kill switch: set the repository variable AUTO_MERGE_PINS=false to go back to manual merges.
 on:
   schedule:
     - cron: "0 2 * * 1"   # an hour+ before the publish rebuild
@@ -13,15 +16,22 @@ permissions:
   pull-requests: write
   actions: write   # dispatch build.yml on the pins branch (see below)
 
+# one refresh at a time (a manual dispatch must not race the weekly run)
+concurrency:
+  group: refresh-pins
+  cancel-in-progress: false
+
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # opening the PR takes minutes; waiting for the whole pipeline (all languages) takes up to ~30 min
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - run: make pins
       - name: Open PR if any digest moved
+        id: pr
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -32,10 +42,20 @@ jobs:
           git checkout -b "$branch"
           git commit -am "chore: refresh upstream image digests"
           git push -u origin "$branch"
-          gh pr create --fill --label dependencies \
-            --body "Automated weekly digest refresh. Review the pins.hcl diff; merge when CI is green."
+          pr_url=$(gh pr create --fill --label dependencies \
+            --body "Automated weekly digest refresh. When the pipeline run dispatched on this branch is green, and the diff touches only sha256 digests in pins.hcl, this PR merges itself (scripts/auto-merge-pins.sh); otherwise it is left here with a comment for a human.")
+          echo "pr=${pr_url##*/}" >> "$GITHUB_OUTPUT"
           # A PR opened with GITHUB_TOKEN does not trigger pull_request workflows (GitHub
           # loop protection), so lint/verify/scan would never run on it. workflow_dispatch
           # is exempt: run the same pipeline on the branch. Its checks attach to the head
           # commit and show on the PR. build.yml only publishes from main.
           gh workflow run build.yml --ref "$branch"
+
+      - name: Merge when the pipeline is green, then publish
+        if: steps.pr.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          AUTO_MERGE: ${{ vars.AUTO_MERGE_PINS }}
+          TIMEOUT_MIN: "75"
+        run: scripts/auto-merge-pins.sh "${{ steps.pr.outputs.pr }}"
